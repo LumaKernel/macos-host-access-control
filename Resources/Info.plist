@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleIdentifier</key>
+	<string>com.lumakernel.HostAccessControl</string>
+	<key>CFBundleName</key>
+	<string>HostAccessControl</string>
+	<key>CFBundleDisplayName</key>
+	<string>ホストアクセス制御</string>
+	<key>CFBundleExecutable</key>
+	<string>HostAccessControl</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>14.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSLocationUsageDescription</key>
+	<string>接続中の Wi-Fi の SSID を読み取り、信頼済みネットワークかどうかを判定するために使います。位置情報そのものは使いません。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>接続中の Wi-Fi の SSID を読み取り、信頼済みネットワークかどうかを判定するために使います。位置情報そのものは使いません。</string>
+</dict>
+</plist>
