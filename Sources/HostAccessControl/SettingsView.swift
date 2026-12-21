@@ -2,14 +2,16 @@ import HACCore
 import SwiftUI
 
 struct SettingsView: View {
+    @State private var tab = Demo.initialTab
+
     var body: some View {
-        TabView {
-            GeneralTab().tabItem { Label("一般", systemImage: "shield") }
-            NetworksTab().tabItem { Label("信頼ネットワーク", systemImage: "wifi") }
-            RulesTab().tabItem { Label("ルール", systemImage: "list.bullet.rectangle") }
-            ListenersTab().tabItem { Label("待ち受け", systemImage: "antenna.radiowaves.left.and.right") }
-            LogTab().tabItem { Label("履歴", systemImage: "clock") }
-            SetupTab().tabItem { Label("権限・ヘルパー", systemImage: "gearshape") }
+        TabView(selection: $tab) {
+            GeneralTab().tabItem { Label("一般", systemImage: "shield") }.tag(0)
+            NetworksTab().tabItem { Label("信頼ネットワーク", systemImage: "wifi") }.tag(1)
+            RulesTab().tabItem { Label("ルール", systemImage: "list.bullet.rectangle") }.tag(2)
+            ListenersTab().tabItem { Label("待ち受け", systemImage: "antenna.radiowaves.left.and.right") }.tag(3)
+            LogTab().tabItem { Label("履歴", systemImage: "clock") }.tag(4)
+            SetupTab().tabItem { Label("権限・ヘルパー", systemImage: "gearshape") }.tag(5)
         }
         .padding()
     }
@@ -223,8 +225,8 @@ private struct RulesTab: View {
                 Section("遮断中でも常に許可") {
                     ForEach(s.config.alwaysAllow) { rule in
                         HStack {
-                            Text("\(rule.proto.rawValue) \(rule.ports.description)").monospaced()
-                            Text("from \(rule.source ?? "any")").foregroundStyle(.secondary)
+                            Text("\(rule.proto.rawValue.uppercased()) \(rule.ports.description)").monospaced()
+                            Text(rule.source.map { "送信元 \($0)" } ?? "送信元を問わない").foregroundStyle(.secondary)
                             Text(rule.note).foregroundStyle(.secondary)
                             Spacer()
                             Button(role: .destructive) {
@@ -234,12 +236,13 @@ private struct RulesTab: View {
                         }
                     }
                     HStack {
-                        Picker("", selection: $proto) { ForEach(IPProto.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.frame(width: 80)
-                        TextField("ポート", text: $ports).frame(width: 90)
-                        TextField("送信元アドレス（例: 192.168.1.0/24、空なら全て）", text: $source)
-                        TextField("メモ", text: $note)
+                        Picker("プロトコル", selection: $proto) { ForEach(IPProto.allCases, id: \.self) { Text($0.rawValue.uppercased()).tag($0) } }.frame(width: 80)
+                        TextField("ポート", text: $ports, prompt: Text("ポート")).frame(width: 90)
+                        TextField("送信元アドレス", text: $source, prompt: Text("送信元（例: 192.168.1.0/24、空なら全て）"))
+                        TextField("メモ", text: $note, prompt: Text("メモ")).frame(width: 140)
                         Button("追加") { addRule() }.disabled(PortRange.parse(ports) == nil || !(source.isEmpty || Validation.isCIDR(source)))
                     }
+                    .labelsHidden()
                 }
                 Section("常に通すインターフェース") {
                     TextField("接頭辞（カンマ区切り）", text: $exemptText, prompt: Text("utun"))
@@ -292,9 +295,9 @@ private struct ListenersTab: View {
                     TableColumn("プロセス") { l in
                         Text(l.command).foregroundStyle(l.isExposed && l.looksLikeDevServer ? .orange : .primary)
                     }
-                    TableColumn("プロセス番号") { l in Text("\(l.pid)").monospacedDigit() }.width(60)
+                    TableColumn("プロセス番号") { l in Text(verbatim: String(l.pid)).monospacedDigit() }.width(90)
                     TableColumn("アドレス") { l in Text(l.address).monospaced() }
-                    TableColumn("ポート") { l in Text("\(l.port)").monospacedDigit() }.width(60)
+                    TableColumn("ポート") { l in Text(verbatim: String(l.port)).monospacedDigit() }.width(60)
                     TableColumn("") { l in
                         if l.isExposed {
                             Button("15分開放") { model.openTemporarily(minutes: 15, ports: [PortRange(l.port)]) }

@@ -17,9 +17,27 @@
 
 ---
 
+<p align="center">
+  <img src="docs/screenshots/menu.png" width="300" alt="メニューバーのメニュー。カフェの Wi-Fi で遮断中、5173 番ポートだけ一時開放している">
+  &nbsp;
+  <img src="docs/screenshots/networks.png" width="520" alt="信頼ネットワークの設定。Wi-Fi 一覧から選んで信頼できる">
+</p>
+
+<p align="center"><sub>画面はデモ用の架空のデータです。</sub></p>
+
 ## なぜ必要か
 
-`vite --host`、`next dev`、`npx serve`、`docker run -p 3000:3000` などで立てた開発サーバーは、すべてのネットワークインターフェースで待ち受けます。カフェや空港の Wi-Fi では、同じネットワークにいる誰からでも接続できてしまいます。開発サーバーに脆弱性があれば、ファイルを読まれたりコードを実行されたりします。
+開発サーバーの多くは、書き方しだいで（ものによっては何も指定しなくても）すべてのネットワークインターフェースで待ち受けます。そうなると、カフェや空港の Wi-Fi では、同じネットワークにいる誰からでも接続できてしまいます。開発サーバーに脆弱性があれば、ファイルを読まれたりコードを実行されたりします。
+
+| ツール | 何も指定しないとき | 外から届く書き方 | 手元だけに絞る書き方 |
+| --- | --- | --- | --- |
+| [Vite](https://vite.dev/config/server-options#server-host) | `localhost` のみ | `vite --host`<br>`vite dev --host`<br>`vite preview --host` | 既定のまま（`--host` を付けない） |
+| [Next.js](https://nextjs.org/docs/app/api-reference/cli/next) | ⚠️ **全インターフェース**（`0.0.0.0`） | `next dev`<br>`next start` | `next dev -H 127.0.0.1` |
+| [serve](https://github.com/vercel/serve) | ⚠️ **全インターフェース**（`0.0.0.0:3000`） | `npx serve` | `npx serve -l tcp://127.0.0.1:3000` |
+| [Docker](https://docs.docker.com/engine/network/port-publishing/) | ⚠️ **全インターフェース**（`0.0.0.0` と `[::]`） | `docker run -p 3000:3000 …` | `docker run -p 127.0.0.1:3000:3000 …` |
+| [Zenn CLI](https://github.com/zenn-dev/zenn-editor/blob/main/packages/zenn-cli/src/server/commands/preview.ts) | `127.0.0.1` のみ | `npx zenn preview --host 0.0.0.0` | 既定のまま（`--host` を付けない） |
+
+`next dev`、`npx serve`、`docker run -p` は、何も付けなくても外から届きます。手元だけに絞る書き方を毎回守れれば安全ですが、スマートフォンで表示を確かめるために一時的に開けたまま忘れる、チームの `package.json` に `--host` が書いてある、といったことは起きます。
 
 macOS に付いているアプリ単位のファイアウォールは、署名付きの `node` などを自動で許可するので、これを防げません。
 
@@ -91,6 +109,15 @@ hac rules                  # 適用中の遮断ルール
 ```
 
 <details>
+<summary><b>ほかの画面</b></summary>
+
+| 一般 | ルール | 待ち受け |
+| --- | --- | --- |
+| <img src="docs/screenshots/general.png" alt="一般タブ。現在の状態とモード"> | <img src="docs/screenshots/rules.png" alt="ルールタブ。常に許可するポートと追加の遮断"> | <img src="docs/screenshots/listeners.png" alt="待ち受けタブ。外から届く状態で待ち受けているプロセス"> |
+
+</details>
+
+<details>
 <summary><b>遮断の詳細</b></summary>
 
 - TCP は、外から来た新しい接続の最初のパケットだけを落とします
@@ -131,6 +158,8 @@ swift build
 .build/debug/hac --socket /tmp/hacd.sock status
 open -n --env HAC_SOCKET=/tmp/hacd.sock build/HostAccessControl.app --args --settings
 ```
+
+README のスクリーンショットは `./scripts/screenshots.sh` で撮り直せます。アプリを起動引数 `--demo` 付きで起動し、`Sources/HostAccessControl/Demo.swift` の架空のデータを表示して撮るので、手元のネットワークの情報は写りません。
 
 アイコンは `scripts/make-icon.swift` で描いていて、ビルドのたびに作り直します。図柄を変えたら `docs/icon.png` も作り直してください（`build/AppIcon.iconset/icon_128x128@2x.png` をコピー）。
 

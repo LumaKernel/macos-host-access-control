@@ -27,6 +27,7 @@ final class WiFiService: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     var isAuthorized: Bool {
+        if Demo.isOn { return true }
         switch authorization {
         case .authorizedAlways, .authorized: return true
         case .notDetermined, .restricted, .denied: return false
@@ -54,6 +55,10 @@ final class WiFiService: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// 周囲の Wi-Fi と、登録済み（優先）ネットワークをまとめる。
     func scan() {
         guard !scanning else { return }
+        if Demo.isOn {
+            networks = Demo.networks
+            return
+        }
         scanning = true
         scanError = nil
         let iface = wifiInterfaceName

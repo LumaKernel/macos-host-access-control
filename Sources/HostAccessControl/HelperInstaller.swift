@@ -11,7 +11,7 @@ final class HelperInstaller: ObservableObject {
 
     static let plistPath = "/Library/LaunchDaemons/\(IPCPaths.daemonLabel).plist"
 
-    var isInstalled: Bool { FileManager.default.fileExists(atPath: Self.plistPath) }
+    var isInstalled: Bool { Demo.isOn || FileManager.default.fileExists(atPath: Self.plistPath) }
 
     func install() { runScript("install-helper.sh", success: "ヘルパーをインストールしました") }
 

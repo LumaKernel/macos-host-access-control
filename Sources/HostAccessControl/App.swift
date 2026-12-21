@@ -23,10 +23,20 @@ struct HostAccessControlApp: App {
                 .frame(minWidth: 640, minHeight: 460)
         }
         .windowResizability(.contentMinSize)
+
+        // スクリーンショット用: メニューの中身を普通のウィンドウに出す（--demo --menu-window）。
+        Window("メニュー", id: "menu-window") {
+            MenuView()
+                .environmentObject(model)
+                .environmentObject(model.wifi)
+                .environmentObject(model.helper)
+        }
+        .windowResizability(.contentSize)
     }
 }
 
-/// メニューバーのアイコン。起動引数 --settings があれば設定ウィンドウを開く（ラベルは起動直後に描画されるため、ここで行う）。
+/// メニューバーのアイコン。起動直後に描画されるので、起動引数で指定されたウィンドウをここで開く。
+/// --settings: 設定ウィンドウ / --menu-window: メニューの中身をウィンドウで（デモのスクリーンショット用）
 private struct MenuBarLabel: View {
     let iconName: String
     @Environment(\.openWindow) private var openWindow
@@ -34,9 +44,10 @@ private struct MenuBarLabel: View {
     var body: some View {
         Image(systemName: iconName)
             .task {
-                guard CommandLine.arguments.contains("--settings") else { return }
-                openWindow(id: "settings")
-                NSApp.activate()
+                let args = CommandLine.arguments
+                if args.contains("--settings") { openWindow(id: "settings") }
+                if args.contains("--menu-window") { openWindow(id: "menu-window") }
+                if args.contains("--settings") || args.contains("--menu-window") { NSApp.activate() }
             }
     }
 }

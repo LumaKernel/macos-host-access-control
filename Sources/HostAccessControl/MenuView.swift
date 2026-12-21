@@ -114,7 +114,7 @@ struct MenuView: View {
                 HStack {
                     Text(l.command).foregroundStyle(l.looksLikeDevServer ? .orange : .primary)
                     Spacer()
-                    Text("\(l.address):\(l.port)").monospacedDigit().foregroundStyle(.secondary)
+                    Text(verbatim: "\(l.address):\(l.port)").monospacedDigit().foregroundStyle(.secondary)
                 }
                 .font(.caption)
             }

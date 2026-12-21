@@ -19,6 +19,13 @@ final class AppModel: ObservableObject {
 
     init() {
         client = IPCClient(socketPath: ProcessInfo.processInfo.environment["HAC_SOCKET"] ?? IPCPaths.defaultSocket)
+        if Demo.isOn {
+            status = Demo.status(now: now)
+            timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.now = Date() }
+            }
+            return
+        }
         notifier.onCancelPending = { [weak self] in self?.perform(.cancelPendingOpen) }
         notifier.requestAuthorization()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -60,6 +67,11 @@ final class AppModel: ObservableObject {
     }
 
     func perform(_ request: Request) {
+        if Demo.isOn {
+            // デモでは設定の変更だけ画面に反映し、他の操作は無視する。
+            if case .setConfig(let config) = request { status = Demo.status(now: now, config: config) }
+            return
+        }
         Task {
             do {
                 apply(try await call(request))
