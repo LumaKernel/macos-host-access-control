@@ -2,21 +2,23 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key>
-	<string>com.lumakernel.HostAccessControl</string>
-	<key>CFBundleName</key>
-	<string>HostAccessControl</string>
 	<key>CFBundleDisplayName</key>
 	<string>ホストアクセス制御</string>
 	<key>CFBundleExecutable</key>
+	<string>HostAccessControl</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.lumakernel.HostAccessControl</string>
+	<key>CFBundleName</key>
 	<string>HostAccessControl</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<!-- 次の2つは scripts/build-app.sh が VERSION から書き込む -->
 	<key>CFBundleShortVersionString</key>
-	<string>1.0.0</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>1</string>
+	<string>2</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>

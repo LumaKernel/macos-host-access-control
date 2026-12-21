@@ -31,6 +31,15 @@ cp "$BIN/HostAccessControl" "$BIN/hacd" "$BIN/hac" "$APP/Contents/MacOS/"
 cp Resources/com.lumakernel.hacd.plist scripts/install-helper.sh scripts/uninstall-helper.sh "$APP/Contents/Resources/"
 chmod +x "$APP/Contents/Resources/"*.sh
 
+# アイコンは scripts/make-icon.swift から毎回描く（画像ファイルはリポジトリに置かない）。
+# ファイル名 AppIcon は Info.plist の CFBundleIconFile と揃えること。
+ICONSET=build/AppIcon.iconset
+if [ -e "$ICONSET" ]; then
+  if command -v trash >/dev/null; then trash "$ICONSET"; else rm -rf "$ICONSET"; fi
+fi
+./scripts/make-icon.swift "$ICONSET"
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
 codesign --force --sign - "$APP/Contents/MacOS/hacd" "$APP/Contents/MacOS/hac"
 codesign --force --sign - "$APP"
 echo "$APP"
