@@ -18,7 +18,16 @@ jobs:
   release:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout は SHA-256 形式のリポジトリを取得できないので、git で直接取ってくる。
+      # ci.yml にも同じ手順がある。変えるときは両方揃えること。
+      - name: チェックアウト
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git switch --detach FETCH_HEAD
 
       - name: バージョンを読む
         id: version
@@ -31,6 +40,7 @@ jobs:
         id: exists
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
             echo "released=true" >> "$GITHUB_OUTPUT"
@@ -53,9 +63,13 @@ jobs:
         if: steps.exists.outputs.released == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        # タグは git で打って push する（リリース作成時にコミットを指定する方式が SHA-256 で通るか分からないため）。
         run: |
+          git tag "${{ steps.version.outputs.tag }}"
+          git push origin "${{ steps.version.outputs.tag }}"
           gh release create "${{ steps.version.outputs.tag }}" \
             "build/HostAccessControl-${{ steps.version.outputs.tag }}.zip" \
-            --target "$GITHUB_SHA" \
+            --verify-tag \
             --title "${{ steps.version.outputs.tag }}" \
             --generate-notes

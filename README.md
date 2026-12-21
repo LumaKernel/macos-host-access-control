@@ -1,73 +1,139 @@
+<div align="center">
+
+<img src="docs/icon.png" width="128" height="128" alt="">
+
 # HostAccessControl
 
-信頼できないネットワーク（フリー Wi-Fi など）にいるあいだ、Mac への外からの TCP 接続を自動で遮断するメニューバーアプリ。
+**知らない Wi-Fi では、Mac の扉を閉めておく。**
 
-`vite --host`、`next dev`、`npx serve`、`docker run -p 3000:3000` などは全インターフェースで待ち受けるので、同じ LAN にいる誰からでも接続できてしまう。dev server に脆弱性があれば、そのままファイルを読まれたりコードを実行されたりする。macOS のアプリ単位のファイアウォールは、署名付きの node などを自動で許可するので防げない。このアプリは macOS 標準の通信遮断機能（Packet Filter）を使い、通信がプロセスに届く前の段階で止めるので、どのプロセスが待ち受けていても効く。
+信頼できないネットワークにいるあいだ、外から Mac への新しい接続を自動で遮断するメニューバーアプリ。
 
-## 構成
+[![最新リリース](https://img.shields.io/github/v/release/LumaKernel/macos-host-access-control?label=%E6%9C%80%E6%96%B0%E3%83%AA%E3%83%AA%E3%83%BC%E3%82%B9)](https://github.com/LumaKernel/macos-host-access-control/releases/latest)
+[![release](https://github.com/LumaKernel/macos-host-access-control/actions/workflows/release.yml/badge.svg)](https://github.com/LumaKernel/macos-host-access-control/actions/workflows/release.yml)
+![macOS 14 以降](https://img.shields.io/badge/macOS-14%20%E4%BB%A5%E9%99%8D-black?logo=apple)
+![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)
+
+</div>
+
+---
+
+## なぜ必要か
+
+`vite --host`、`next dev`、`npx serve`、`docker run -p 3000:3000` などで立てた開発サーバーは、すべてのネットワークインターフェースで待ち受けます。カフェや空港の Wi-Fi では、同じネットワークにいる誰からでも接続できてしまいます。開発サーバーに脆弱性があれば、ファイルを読まれたりコードを実行されたりします。
+
+macOS に付いているアプリ単位のファイアウォールは、署名付きの `node` などを自動で許可するので、これを防げません。
+
+HostAccessControl は macOS 標準の通信遮断機能（Packet Filter）を使い、通信がプロセスに届く前に止めます。どのプロセスが待ち受けていても効きます。
+
+## しくみ
+
+```mermaid
+flowchart LR
+    A[ネットワークが変わる] --> B{信頼済みの<br>ネットワーク？}
+    B -- はい --> C[開放]
+    B -- いいえ --> D[外からの新しい接続を遮断]
+    D -. 必要なときだけ .-> E[時間やポートを限って一時開放]
+```
+
+- 自分から外へ出る通信と、その応答は止めません。ブラウザも `git push` もそのまま使えます
+- Tailscale などの VPN（`utun` で始まるインターフェース）は遮断の対象外です
+- 遮断ルールを管理する常駐プログラムが止まっても、ルールは残ります。止まった拍子に無防備になることはありません
+
+## できること
+
+| | |
+| --- | --- |
+| 🛡️ **4 つのモード** | 信頼ネットワーク以外を遮断 / 遮断して猶予後に開放 / 常に遮断 / 無効 |
+| 📶 **Wi-Fi 一覧から信頼** | 周囲の Wi-Fi と過去に接続した Wi-Fi から選ぶだけ |
+| 🔍 **なりすまし対策** | Wi-Fi の名前（SSID）に加え、ルーターの機器番号（MAC アドレス）も照合。同じ名前の偽アクセスポイントでは開放しない |
+| ⏱️ **一時開放** | 「10 分だけ」「5173 番ポートだけ」のように時間やポートを限って開ける |
+| 📌 **常に許可するポート** | 送信元のアドレス範囲で絞って、遮断中も特定のポートを通す |
+| 👀 **待ち受けの見える化** | 外から届く状態で待ち受けているプロセスを一覧し、開発サーバーらしきものは通知 |
+| 🔧 **自己修復** | 他のプログラムが遮断設定を読み直してルールが消えても、10 秒以内に入れ直す |
+| ⌨️ **コマンドライン操作** | `hac open 10m --port 5173` のように端末からも操作できる |
+
+### モード
+
+| モード | 信頼済みのネットワーク | それ以外 |
+| --- | --- | --- |
+| **信頼ネットワーク以外を遮断**（既定） | すぐ開放 | 遮断 |
+| **遮断して猶予後に開放** | 猶予時間（既定 30 秒）のあとに開放。猶予中は通知からキャンセルできる | 遮断 |
+| **常に遮断** | 遮断 | 遮断 |
+| **無効** | 何もしない | 何もしない |
+
+「遮断して猶予後に開放」は、信頼済みのネットワークになりすまされたときに気づいて止めるためのモードです。
+
+## インストール
+
+1. [Releases](https://github.com/LumaKernel/macos-host-access-control/releases/latest) から zip をダウンロードして展開する
+2. Apple の公証を通していないので、初回だけ次を実行してから開く
+
+   ```sh
+   xattr -dr com.apple.quarantine HostAccessControl.app
+   ```
+
+3. アプリの「権限・ヘルパー」タブから、遮断を担う常駐プログラムをインストールする（管理者パスワードを求められます）
+4. Wi-Fi の名前を読むために、位置情報の利用を許可する
+
+削除するときは「権限・ヘルパー」タブか、`sudo ./scripts/uninstall-helper.sh` を使います。設定ファイルは残ります。
+
+## コマンドライン
+
+```sh
+hac status                 # 現在の状態
+hac open 10m --port 5173   # 5173 番だけ 10 分開ける
+hac open 1h                # すべて 1 時間開ける
+hac close                  # 一時開放をすべて取り消す
+hac trust "自宅"           # 今のネットワークを信頼済みに追加
+hac mode delayed           # trusted | delayed | always | off
+hac listeners              # 外から届く状態で待ち受けているプロセス
+hac rules                  # 適用中の遮断ルール
+```
+
+<details>
+<summary><b>遮断の詳細</b></summary>
+
+- TCP は、外から来た新しい接続の最初のパケットだけを落とします
+- ループバック（`lo0`）と、常に通すインターフェース（既定 `utun`）は通します
+- 信頼済みのネットワークで開放するのは、そのネットワークにつながっているインターフェースだけです
+- 任意で、UDP の着信も遮断できます。IP アドレスの自動取得（DHCP）は常に通し、AirDrop などの機器検出を通すかは選べます
+- 任意で、ping に応答しないようにできます
+- ルールは、macOS 標準の設定が読み込む追加ルールの場所（`com.apple/300.HostAccessControl`）に入れます。macOS の遮断設定ファイル `/etc/pf.conf` は書き換えません
+- Wi-Fi の名前が読めないときは、信頼済みと一致しないものとして遮断を続けます
+
+</details>
+
+<details>
+<summary><b>構成</b></summary>
 
 | 部品 | 役割 |
 | --- | --- |
-| `hacd` | root で動く LaunchDaemon。ネットワークの変化を監視し、判定して Packet Filter にこのアプリ専用のルール（`com.apple/300.HostAccessControl`）を入れる。設定もここで持つ。アプリを終了しても保護は続く |
-| `HostAccessControl.app` | メニューバーアプリ。状態表示、モード切替、Wi-Fi 一覧から信頼ネットワークを選ぶ、一時開放、待ち受けポート一覧 |
-| `hac` | CLI（`hac open 10m --port 5173` など） |
-| `HACCore` | 判定・遮断ルール生成・コマンド出力の解析（純粋関数、テスト対象） |
+| `hacd` | 管理者権限で常駐し、ネットワークの変化を見て遮断ルールを入れる。設定もここで持つ。アプリを終了しても保護は続く |
+| `HostAccessControl.app` | メニューバーアプリ。状態表示、モード切り替え、信頼ネットワークの管理、一時開放 |
+| `hac` | コマンドラインから操作する |
+| `HACCore` | 判定、ルール生成、コマンド出力の解析。副作用のない関数だけで書いていて、テストの対象 |
 
-macOS の遮断設定ファイル `/etc/pf.conf` は書き換えない。標準の設定にある追加ルールの読み込み口（`anchor "com.apple/*"`）の下に入れている。
+</details>
 
-## モード
-
-- **信頼ネットワーク以外を遮断**: 信頼済みのネットワークならすぐ開放。それ以外では遮断する
-- **遮断して猶予後に開放**: どこでも接続直後は遮断する。信頼済みなら猶予時間（既定 30 秒）のあとに開放する。猶予中は通知やメニューからキャンセルできる。信頼済みのネットワークになりすまされた場合に気づいて止めるため
-- **常に遮断**: 一時開放したときだけ開く
-- **無効**: ルールを外す
-
-## 信頼ネットワークの照合
-
-- **SSID + ゲートウェイ MAC**（既定）: 同じ SSID の偽アクセスポイントでは一致しない。Wi-Fi 一覧から追加したときは、初めて接続したときのゲートウェイ MAC を記録する
-- **SSID のみ**
-- **ゲートウェイ MAC のみ**: 有線 LAN 向け
-
-SSID の取得には位置情報の権限が必要（macOS 14 以降）。SSID が読めないときは一致しないものとして扱い、遮断のままにする。
-
-## 遮断の中身
-
-- TCP は外から来た新規接続の最初のパケットだけを落とす。自分から外へ出た通信の応答には影響しない
-- `lo0` と、常に通すインターフェース（既定 `utun` = Tailscale などの VPN）は通す
-- 信頼ネットワークで開けるのは、そのネットワークにつながっている主インターフェースだけ
-- 任意で、UDP の着信遮断（DHCP は常に許可、AirDrop などの機器検出は選べる）と ping への無応答
-- 遮断中でも常に許可するポート（送信元アドレスの範囲で絞れる）と、時間限定の一時開放（全体またはポート指定）
-- 他のプロセスが遮断設定を読み直してアンカーが消えたときは、10 秒ごとの検査で入れ直す
-- デーモンが止まってもルールは残る（fail-closed）。外すのはアンインストールのとき
-
-## ビルドとインストール
-
-```sh
-./scripts/build-app.sh                                   # build/HostAccessControl.app
-sudo ./scripts/install-helper.sh build/HostAccessControl.app
-open build/HostAccessControl.app
-```
-
-アプリの「権限・ヘルパー」タブからもインストールできる（管理者パスワードを求められる）。削除は `sudo ./scripts/uninstall-helper.sh`。
-
-## root なしでの動作確認
+## 開発
 
 ```sh
 swift test
+./scripts/build-app.sh                                   # build/HostAccessControl.app
+sudo ./scripts/install-helper.sh build/HostAccessControl.app
+```
+
+管理者権限なしで動きを確かめるには、実際には遮断しない確認用の起動方法を使います。生成したルールは `hac rules` で見られます。
+
+```sh
 swift build
 .build/debug/hacd --dry-run --socket /tmp/hacd.sock --state-dir /tmp/hacd-state &
 .build/debug/hac --socket /tmp/hacd.sock status
 open -n --env HAC_SOCKET=/tmp/hacd.sock build/HostAccessControl.app --args --settings
 ```
 
-dry-run（動作確認モード）では実際には遮断せず、生成したルールを `hac rules` で見られる。
+アイコンは `scripts/make-icon.swift` で描いていて、ビルドのたびに作り直します。図柄を変えたら `docs/icon.png` も作り直してください（`build/AppIcon.iconset/icon_128x128@2x.png` をコピー）。
 
-## リリース
+### リリース
 
-`VERSION`（整数）を +1 して main に push すると、GitHub Actions がテスト・ビルドして `v{n}.0.0` のリリースに zip を添付する。
-
-リリースの zip はアドホック署名で、Apple の公証を通していない。ダウンロードしたアプリは初回起動で止められるので、展開後に次を実行してから開く。
-
-```sh
-xattr -dr com.apple.quarantine HostAccessControl.app
-```
+`VERSION`（整数）を 1 増やして main に push すると、GitHub Actions がテストとビルドをして、`v{n}.0.0` のリリースに zip を添付します。

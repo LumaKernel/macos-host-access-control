@@ -3,6 +3,7 @@
 // 使い方: scripts/make-icon.swift <出力先.iconset>
 // 図柄: 角丸の紺〜青緑の下地に白い盾、盾の中に Wi-Fi の扇。
 // SF Symbols はアプリアイコンへの利用が許諾されていないため、図形はすべてここで描く。
+// 図柄を変えたら README が載せる docs/icon.png も作り直す（build/AppIcon.iconset/icon_128x128@2x.png をコピー）。
 import AppKit
 
 let canvas: CGFloat = 1024

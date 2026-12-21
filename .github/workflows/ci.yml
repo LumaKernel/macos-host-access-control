@@ -9,6 +9,15 @@ jobs:
   test:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout は SHA-256 形式のリポジトリを取得できないので、git で直接取ってくる。
+      # release.yml にも同じ手順がある。変えるときは両方揃えること。
+      - name: チェックアウト
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          git fetch --depth 1 origin "$GITHUB_SHA"
+          git switch --detach FETCH_HEAD
       - run: swift test
       - run: ./scripts/build-app.sh
