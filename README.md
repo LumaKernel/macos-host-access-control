@@ -61,3 +61,13 @@ open -n --env HAC_SOCKET=/tmp/hacd.sock build/HostAccessControl.app --args --set
 ```
 
 dry-run（動作確認モード）では実際には遮断せず、生成したルールを `hac rules` で見られる。
+
+## リリース
+
+`VERSION`（整数）を +1 して main に push すると、GitHub Actions がテスト・ビルドして `v{n}.0.0` のリリースに zip を添付する。
+
+リリースの zip はアドホック署名で、Apple の公証を通していない。ダウンロードしたアプリは初回起動で止められるので、展開後に次を実行してから開く。
+
+```sh
+xattr -dr com.apple.quarantine HostAccessControl.app
+```

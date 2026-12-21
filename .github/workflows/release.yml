@@ -1,0 +1,61 @@
+name: release
+
+# main に push されたとき、VERSION に対応する v{n}.0.0 のリリースが無ければ作る。
+# バージョンを上げずに push した場合は何もしない。
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: バージョンを読む
+        id: version
+        run: |
+          n="$(tr -d '[:space:]' < VERSION)"
+          echo "number=$n" >> "$GITHUB_OUTPUT"
+          echo "tag=v$n.0.0" >> "$GITHUB_OUTPUT"
+
+      - name: 既にリリース済みか確かめる
+        id: exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.version.outputs.tag }}" >/dev/null 2>&1; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "${{ steps.version.outputs.tag }} は作成済みなのでスキップします"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: テスト
+        if: steps.exists.outputs.released == 'false'
+        run: swift test
+
+      - name: ビルド
+        if: steps.exists.outputs.released == 'false'
+        run: |
+          ./scripts/build-app.sh
+          ditto -c -k --keepParent build/HostAccessControl.app "build/HostAccessControl-${{ steps.version.outputs.tag }}.zip"
+
+      - name: リリースを作る
+        if: steps.exists.outputs.released == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.version.outputs.tag }}" \
+            "build/HostAccessControl-${{ steps.version.outputs.tag }}.zip" \
+            --target "$GITHUB_SHA" \
+            --title "${{ steps.version.outputs.tag }}" \
+            --generate-notes

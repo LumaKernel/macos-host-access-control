@@ -3,7 +3,7 @@ import HACCore
 
 /// 状態はすべてメインキューからだけ触る。
 final class Daemon {
-    static let version = "0.1.0"
+    static let version = HACVersion.semver
 
     private let backend: PFBackend
     private let store: ConfigStore
