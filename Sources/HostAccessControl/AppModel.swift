@@ -18,7 +18,7 @@ final class AppModel: ObservableObject {
     private var lastReported: (generation: Int, ssid: String)?
 
     init() {
-        client = IPCClient(socketPath: ProcessInfo.processInfo.environment["HAC_SOCKET"] ?? IPCPaths.defaultSocket)
+        client = IPCClient(socketPath: ProcessInfo.processInfo.environment[AppIdentity.socketEnvironment] ?? IPCPaths.defaultSocket)
         if Demo.isOn {
             status = Demo.status(now: now)
             timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in

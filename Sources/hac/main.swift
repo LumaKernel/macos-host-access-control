@@ -1,55 +1,42 @@
+import AppKit
 import Foundation
 import HACCore
 
-let usage = """
-使い方: hac [--socket PATH] <コマンド>
+// 引数の解析とヘルプは HACCore/CLI.swift（純粋関数・テスト対象）。ここは解析結果を実行するだけ。
 
-  status                 現在の状態
-  open [時間] [--port P] 一時開放（時間の既定は 10m。P は 5173 / 3000-3010 / 80,443）
-       [--udp]           --port と一緒に使うと UDP を開ける
-  close                  一時開放をすべて取り消す
-  cancel                 遅延モードの開放をキャンセル（このネットワークにいる間は遮断）
-  mode <モード>          trusted | delayed | always | off
-  trust [名前] [--ssid-only | --gateway-only]
-                         今のネットワークを信頼済みに追加（既定は SSID + ゲートウェイ MAC）
-  listeners              ループバック以外で待ち受けているプロセス
-  rules                  適用中の遮断ルール
-  log                    最近のイベント
-  json                   ステータスを JSON で出力
-"""
-
-var args = Array(CommandLine.arguments.dropFirst())
-func takeOption(_ name: String) -> String? {
-    guard let i = args.firstIndex(of: name), args.indices.contains(i + 1) else { return nil }
-    let value = args[i + 1]
-    args.removeSubrange(i...(i + 1))
-    return value
-}
-func takeFlag(_ name: String) -> Bool {
-    guard let i = args.firstIndex(of: name) else { return false }
-    args.remove(at: i)
-    return true
+func printError(_ message: String) {
+    FileHandle.standardError.write(Data("hac: \(message)\n".utf8))
 }
 
 func fail(_ message: String) -> Never {
-    FileHandle.standardError.write(Data("hac: \(message)\n".utf8))
-    exit(1)
+    printError(message)
+    exit(CLIExitCode.failure)
 }
 
-func parseMode(_ text: String) -> ProtectionMode? {
-    switch text {
-    case "trusted", "trustedNetworks": return .trustedNetworks
-    case "delayed", "delayedTrust": return .delayedTrust
-    case "always", "alwaysBlock": return .alwaysBlock
-    case "off", "disabled": return .disabled
-    default: return nil
-    }
+let invocation: CLIInvocation
+switch CLI.parse(Array(CommandLine.arguments.dropFirst())) {
+case .success(let parsed):
+    invocation = parsed
+case .failure(let error):
+    printError(error.message)
+    let helpCommand = error.command.map { "hac \($0.rawValue) --help" } ?? "hac help"
+    FileHandle.standardError.write(Data("使い方は \(helpCommand) で表示します。\n".utf8))
+    exit(CLIExitCode.usage)
 }
 
-let client = IPCClient(socketPath: takeOption("--socket") ?? IPCPaths.defaultSocket)
+let socketPath = invocation.socketPath
+    ?? ProcessInfo.processInfo.environment[AppIdentity.socketEnvironment]
+    ?? IPCPaths.defaultSocket
+let client = IPCClient(socketPath: socketPath)
+
 func send(_ request: Request) -> Status {
     do {
         return try client.send(request)
+    } catch IPCError.connect(let detail) {
+        fail("""
+        デーモン（hacd）に接続できません: \(detail)
+        hacd がインストールされていないか、止まっています。hac gui で設定を開き、「権限・ヘルパー」タブを確認してください。
+        """)
     } catch {
         fail("\(error)")
     }
@@ -59,14 +46,13 @@ func printStatus(_ s: Status) {
     let now = Date()
     let net = s.snapshot
     print("状態:     \(Describe.posture(s.posture, now: now))\(s.dryRun ? "  [動作確認モード]" : "")")
-    print("モード:   \(Describe.mode(s.config.mode))")
+    print("モード:   \(Describe.mode(s.config.mode))（\(s.config.mode.cliName)）")
     print("接続先:   \(net.primaryInterface ?? "なし")\(net.isWiFi ? " (Wi-Fi)" : "")  SSID: \(net.ssid ?? "不明")（\(net.ssidSource.rawValue)）")
     print("ゲートウェイ: \(net.gatewayIP ?? "-")  MAC: \(net.gatewayMAC ?? "-")")
     if !s.grants.isEmpty {
         print("一時開放: \(s.grants.map { Describe.grant($0, now: now) }.joined(separator: " / "))")
     }
-    let pfLine = "遮断機能: \(s.pf.enabled ? "動作中" : "停止中")  ルール: \(s.pf.anchorLoaded ? "反映済み" : "未反映")  遮断した通信: \(s.pf.blockedPackets) 件"
-    print(pfLine)
+    print("遮断機能: \(s.pf.enabled ? "動作中" : "停止中")  ルール: \(s.pf.anchorLoaded ? "反映済み" : "未反映")  遮断した通信: \(s.pf.blockedPackets) 件")
     if let error = s.pf.lastError { print("エラー:   \(error)") }
     let exposed = s.listeners.filter(\.isExposed)
     if !exposed.isEmpty {
@@ -74,52 +60,98 @@ func printStatus(_ s: Status) {
     }
 }
 
-let command = args.first ?? "status"
-args = Array(args.dropFirst())
+// MARK: - GUI
 
-switch command {
-case "status":
-    printStatus(send(.status))
-case "open":
-    let udp = takeFlag("--udp")
-    let portText = takeOption("--port")
-    let ports: [PortRange]? = portText.map { PortRange.parseList($0) ?? [] }
-    if let portText, ports?.isEmpty ?? false { fail("ポートを解釈できません: \(portText)") }
-    let durationText = args.first ?? "10m"
-    guard let seconds = Parsers.duration(durationText) else { fail("時間を解釈できません: \(durationText)") }
-    let proto: IPProto = udp ? .udp : .tcp
-    let scope: GrantScope = ports.map { GrantScope.ports(proto, $0) } ?? .all
-    printStatus(send(.grant(GrantRequest(scope: scope, seconds: seconds))))
-case "close":
-    printStatus(send(.revokeGrants))
-case "cancel":
-    printStatus(send(.cancelPendingOpen))
-case "mode":
-    guard let text = args.first, let mode = parseMode(text) else { fail("モードを指定してください: trusted | delayed | always | off") }
-    var config = send(.status).config
-    config.mode = mode
-    printStatus(send(.setConfig(config)))
-case "trust":
-    let match: TrustMatch = takeFlag("--ssid-only") ? .ssidOnly : (takeFlag("--gateway-only") ? .gatewayOnly : .ssidAndGateway)
-    printStatus(send(.trustCurrent(name: args.joined(separator: " "), match: match)))
-case "listeners":
-    let s = send(.status)
-    s.listeners.forEach { l in
-        let mark = l.isExposed ? (l.looksLikeDevServer ? "!!" : "! ") : "  "
-        print("\(mark) \(l.command) (pid \(l.pid))  \(l.address):\(l.port)")
+/// hac がアプリのバンドル内（Contents/MacOS/hac）から動いていればそのアプリ、そうでなければ LaunchServices に登録されたアプリ。
+func findApp() -> URL? {
+    let executable = URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath()
+    let enclosing = executable.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+    if enclosing.pathExtension == "app", Bundle(url: enclosing)?.bundleIdentifier == AppIdentity.bundleID {
+        return enclosing
     }
-case "rules":
-    print(send(.status).rules ?? "(ルールなし)", terminator: "")
-case "log":
-    let formatter = DateFormatter()
-    formatter.dateFormat = "MM-dd HH:mm:ss"
-    send(.status).events.forEach { print("\(formatter.string(from: $0.at))  \($0.message)") }
-case "json":
-    let encoder = IPCCodec.encoder()
-    encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-    print(String(decoding: try! encoder.encode(send(.status)), as: UTF8.self))
-case "help", "-h", "--help":
-    print(usage)
-default:
-    fail("不明なコマンド: \(command)\n\n\(usage)")
+    return NSWorkspace.shared.urlForApplication(withBundleIdentifier: AppIdentity.bundleID)
 }
+
+func openGUI(openSettings: Bool) {
+    if let running = NSRunningApplication.runningApplications(withBundleIdentifier: AppIdentity.bundleID).first {
+        if openSettings {
+            DistributedNotificationCenter.default().postNotificationName(
+                Notification.Name(AppIdentity.openSettingsNotification), object: nil, userInfo: nil, deliverImmediately: true
+            )
+        }
+        print("起動済みのアプリ（pid \(running.processIdentifier)）\(openSettings ? "で設定ウィンドウを開きました" : "があります")")
+        return
+    }
+    guard let appURL = findApp() else {
+        fail("アプリ（\(AppIdentity.bundleID)）が見つかりません。HostAccessControl.app を /Applications などに置いてください。")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.arguments = openSettings ? [AppIdentity.settingsArgument] : []
+    if invocation.socketPath != nil {
+        configuration.environment = [AppIdentity.socketEnvironment: socketPath]
+    }
+    let done = DispatchSemaphore(value: 0)
+    var launchError: Error?
+    NSWorkspace.shared.openApplication(at: appURL, configuration: configuration) { _, error in
+        launchError = error
+        done.signal()
+    }
+    done.wait()
+    if let launchError { fail("アプリを起動できません: \(appURL.path): \(launchError.localizedDescription)") }
+    print("起動しました: \(appURL.path)")
+}
+
+// MARK: - 実行
+
+func run(_ action: CLIAction) {
+    switch action {
+    case .help(let command):
+        print(CLI.help(command))
+    case .version:
+        print("hac \(HACVersion.semver)")
+    case .status(json: false):
+        printStatus(send(.status))
+    case .status(json: true):
+        let encoder = IPCCodec.encoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        do {
+            print(String(decoding: try encoder.encode(send(.status)), as: UTF8.self))
+        } catch {
+            fail("JSON にできません: \(error)")
+        }
+    case .open(let request):
+        printStatus(send(.grant(request)))
+    case .close:
+        printStatus(send(.revokeGrants))
+    case .cancel:
+        printStatus(send(.cancelPendingOpen))
+    case .showMode:
+        let mode = send(.status).config.mode
+        print("\(mode.cliName)  \(Describe.mode(mode))")
+    case .setMode(let mode):
+        var config = send(.status).config
+        config.mode = mode
+        printStatus(send(.setConfig(config)))
+    case .trust(let name, let match):
+        printStatus(send(.trustCurrent(name: name, match: match)))
+    case .listeners:
+        let listeners = send(.status).listeners
+        if listeners.isEmpty { print("(待ち受けなし)") }
+        listeners.forEach { l in
+            let mark = l.isExposed ? (l.looksLikeDevServer ? "!!" : "! ") : "  "
+            print("\(mark) \(l.command) (pid \(l.pid))  \(l.address):\(l.port)")
+        }
+    case .rules:
+        print(send(.status).rules ?? "(ルールなし)", terminator: "")
+    case .log:
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MM-dd HH:mm:ss"
+        let events = send(.status).events
+        if events.isEmpty { print("(イベントなし)") }
+        events.forEach { print("\(formatter.string(from: $0.at))  \($0.message)") }
+    case .gui(let openSettings):
+        openGUI(openSettings: openSettings)
+    }
+}
+
+run(invocation.action)

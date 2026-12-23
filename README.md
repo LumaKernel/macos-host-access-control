@@ -103,10 +103,14 @@ hac open 10m --port 5173   # 5173 番だけ 10 分開ける
 hac open 1h                # すべて 1 時間開ける
 hac close                  # 一時開放をすべて取り消す
 hac trust "自宅"           # 今のネットワークを信頼済みに追加
-hac mode delayed           # trusted | delayed | always | off
+hac mode delayed           # trusted | delayed | always | off（引数なしで今のモード）
 hac listeners              # 外から届く状態で待ち受けているプロセス
 hac rules                  # 適用中の遮断ルール
+hac gui                    # アプリを起動して設定ウィンドウを開く
+hac help open              # コマンドごとの説明（hac open --help でも同じ）
 ```
+
+`hac` だけを実行すると、コマンドの一覧を表示します。終了コードは 0 が成功、1 が実行時のエラー（デーモンにつながらないなど）、2 が使い方の誤りです。
 
 <details>
 <summary><b>ほかの画面</b></summary>

@@ -1,3 +1,4 @@
+import HACCore
 import SwiftUI
 
 @main
@@ -37,6 +38,7 @@ struct HostAccessControlApp: App {
 
 /// メニューバーのアイコン。起動直後に描画されるので、起動引数で指定されたウィンドウをここで開く。
 /// --settings: 設定ウィンドウ / --menu-window: メニューの中身をウィンドウで（デモのスクリーンショット用）
+/// 起動済みのときは `hac gui` が分散通知（AppIdentity.openSettingsNotification）で設定ウィンドウを開かせる。
 private struct MenuBarLabel: View {
     let iconName: String
     @Environment(\.openWindow) private var openWindow
@@ -45,9 +47,13 @@ private struct MenuBarLabel: View {
         Image(systemName: iconName)
             .task {
                 let args = CommandLine.arguments
-                if args.contains("--settings") { openWindow(id: "settings") }
+                if args.contains(AppIdentity.settingsArgument) { openWindow(id: "settings") }
                 if args.contains("--menu-window") { openWindow(id: "menu-window") }
-                if args.contains("--settings") || args.contains("--menu-window") { NSApp.activate() }
+                if args.contains(AppIdentity.settingsArgument) || args.contains("--menu-window") { NSApp.activate() }
+            }
+            .onReceive(DistributedNotificationCenter.default().publisher(for: Notification.Name(AppIdentity.openSettingsNotification))) { _ in
+                openWindow(id: "settings")
+                NSApp.activate()
             }
     }
 }

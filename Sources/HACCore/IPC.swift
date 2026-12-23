@@ -18,7 +18,7 @@ public struct WiFiReport: Codable, Sendable {
     }
 }
 
-public struct GrantRequest: Codable, Sendable {
+public struct GrantRequest: Codable, Sendable, Equatable {
     public var scope: GrantScope
     public var seconds: TimeInterval
 
@@ -28,7 +28,7 @@ public struct GrantRequest: Codable, Sendable {
     }
 }
 
-/// リクエストを追加したら Daemon.handle の switch（網羅性チェック）と CLI を更新すること。
+/// リクエストを追加したら Daemon.handle の switch（網羅性チェック）と CLI（HACCore/CLI.swift の先頭コメント参照）を更新すること。
 public enum Request: Codable, Sendable {
     case status
     case setConfig(Config)
