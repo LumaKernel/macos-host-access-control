@@ -111,7 +111,17 @@ func run(_ action: CLIAction) {
     case .help(let command):
         print(CLI.help(command))
     case .version:
-        print("hac \(HACVersion.semver)")
+        print("hac  \(HACVersion.semver)")
+        // デーモンに繋がらなくても失敗にはしない（バージョン確認はインストール前にも使う）。
+        do {
+            let helper = try client.send(.status).version
+            print("hacd \(helper)")
+            if let message = HelperVersionCheck.compare(helperVersion: helper).message(self: "hac") {
+                printError("警告: \(message)")
+            }
+        } catch {
+            print("hacd (接続できません: \(socketPath))")
+        }
     case .status(json: false):
         printStatus(send(.status))
     case .status(json: true):

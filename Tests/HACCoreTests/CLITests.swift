@@ -39,6 +39,8 @@ struct CLITests {
     func version() {
         #expect(action("version") == .version)
         #expect(action("--version") == .version)
+        #expect(action("-v") == .version)
+        #expect(action("status -v") == .version)
     }
 
     @Test("--socket はコマンドの前後どちらでも、= 形式でも書ける")

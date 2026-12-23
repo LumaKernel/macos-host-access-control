@@ -16,9 +16,9 @@
 	<string>APPL</string>
 	<!-- 次の2つは scripts/build-app.sh が VERSION から書き込む -->
 	<key>CFBundleShortVersionString</key>
-	<string>7.0.0</string>
+	<string>8.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>7</string>
+	<string>8</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>

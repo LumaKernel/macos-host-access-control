@@ -185,7 +185,12 @@ extension CLICommand {
                 examples: ["hac help", "hac help open"]
             )
         case .version:
-            return CLICommandSpec(summary: "バージョンを表示する", arguments: [], options: [], detail: nil, examples: ["hac version"])
+            return CLICommandSpec(
+                summary: "バージョンを表示する",
+                arguments: [], options: [],
+                detail: "hac のバージョンに加え、デーモン（hacd）に接続できればそのバージョンも表示し、食い違っていれば知らせる。",
+                examples: ["hac version", "hac -v"]
+            )
         }
     }
 }
@@ -195,7 +200,7 @@ extension CLICommand {
 public enum CLI {
     static let socketOption = CLIOptionSpec(name: "--socket", valueName: "パス", summary: "hacd のソケット（既定: 環境変数 \(AppIdentity.socketEnvironment)、なければ \(IPCPaths.defaultSocket)）")
     static let helpOption = CLIOptionSpec(name: "-h, --help", valueName: nil, summary: "ヘルプを表示する")
-    static let versionOption = CLIOptionSpec(name: "--version", valueName: nil, summary: "バージョンを表示する")
+    static let versionOption = CLIOptionSpec(name: "-v, --version", valueName: nil, summary: "バージョンを表示する")
 
     /// コマンドごとに集めた引数。
     struct Collected {
@@ -241,7 +246,7 @@ public enum CLI {
                 if inlineValue != nil { return .failure(CLIUsageError("\(name) は値を取りません", command: command)) }
                 wantsHelp = true
                 continue
-            case "--version":
+            case "-v", "--version":
                 if inlineValue != nil { return .failure(CLIUsageError("\(name) は値を取りません", command: command)) }
                 wantsVersion = true
                 continue
