@@ -1,13 +1,18 @@
 import Foundation
+import HACCore
 import SystemConfiguration
 
-/// SystemConfiguration の動的ストアを監視し、ネットワーク構成が変わったらメインキューで通知する。
+/// SystemConfiguration の動的ストアを監視する。
+/// - onSignal: 通知のたびに待たずに呼ぶ。外部コマンドを使わずに読める手がかり（LinkIdentity）を渡し、変化があれば即遮断させる。
+/// - onChange: 切り替え時は通知が続くので、1 秒待ってまとめて呼ぶ。ここで外部コマンドを使ってきちんと調べ直す。
 final class NetworkWatcher {
     private var store: SCDynamicStore?
+    private let onSignal: (LinkIdentity) -> Void
     private let onChange: () -> Void
     private var pending: DispatchWorkItem?
 
-    init(onChange: @escaping () -> Void) {
+    init(onSignal: @escaping (LinkIdentity) -> Void, onChange: @escaping () -> Void) {
+        self.onSignal = onSignal
         self.onChange = onChange
     }
 
@@ -32,8 +37,29 @@ final class NetworkWatcher {
         self.store = store
     }
 
-    /// 切り替え時はイベントが連続するので、少し待ってからまとめて通知する。
+    /// 動的ストアから今の手がかりを読む。開始前なら nil。
+    func identity() -> LinkIdentity? {
+        guard let store else { return nil }
+        func value(_ key: String) -> [String: Any]? {
+            SCDynamicStoreCopyValue(store, key as CFString) as? [String: Any]
+        }
+        let global = value("State:/Network/Global/IPv4")
+        let primary = global?["PrimaryInterface"] as? String
+        let link = primary.flatMap { value("State:/Network/Interface/\($0)/Link") }
+        let airport = primary.flatMap { value("State:/Network/Interface/\($0)/AirPort") }
+        let ipv4 = primary.flatMap { value("State:/Network/Interface/\($0)/IPv4") }
+        return LinkIdentity(
+            primaryInterface: primary,
+            router: global?["Router"] as? String,
+            linkActive: link?["Active"] as? Bool,
+            bssid: (airport?["BSSID"] as? Data).map { $0.map { String(format: "%02x", $0) }.joined(separator: ":") },
+            ssid: airport?["SSID_STR"] as? String,
+            ipv4Addresses: (ipv4?["Addresses"] as? [String]) ?? []
+        )
+    }
+
     private func changed() {
+        if let identity = identity() { onSignal(identity) }
         pending?.cancel()
         let item = DispatchWorkItem { [onChange] in onChange() }
         pending = item

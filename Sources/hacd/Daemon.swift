@@ -27,6 +27,20 @@ final class Daemon {
     private var listenerCache: (at: Date, value: [Listener])?
     private var timers: [DispatchSourceTimer] = []
 
+    // ネットワークが変わったかもしれない間は、調べ直すまで遮断する（Policy の RuntimeState.lockedDown）。
+    // 起動直後も調べ終えるまでは遮断から始める。
+    private var lockedDown = true
+    /// この時刻までは調べ直さない（復帰直後は古い経路や ARP が残っているため）。distantFuture はスリープ中。
+    private var lockedUntil: Date?
+    private var deferredRefresh: DispatchWorkItem?
+    /// 最後にきちんと調べたときの手がかり。これと違う通知が来たら即遮断する。
+    private var probedIdentity: LinkIdentity?
+    /// 動的ストアから手がかりを読む（main.swift で NetworkWatcher.identity を渡す）。
+    var identityProvider: () -> LinkIdentity? = { nil }
+
+    /// 復帰してから調べ直すまでの待ち時間。
+    static let wakeSettleSeconds: TimeInterval = 5
+
     init(backend: PFBackend, store: ConfigStore, dryRun: Bool) {
         self.backend = backend
         self.store = store
@@ -54,10 +68,57 @@ final class Daemon {
         refreshSnapshot(reason: "ネットワーク変更")
     }
 
+    /// 変更通知のたびに待たずに呼ばれる。前回調べたときと手がかりが違えば、調べ直すまで遮断する。
+    func linkSignal(_ identity: LinkIdentity) {
+        guard !lockedDown, identity != probedIdentity else { return }
+        lockDown("ネットワークの変化を検知したので、確認するまで遮断します")
+    }
+
+    /// 眠る直前に同期で呼ばれる。遮断ルールを入れ終えてから眠らせる。
+    func prepareForSleep() {
+        lockedUntil = .distantFuture
+        deferredRefresh?.cancel()
+        deferredRefresh = nil
+        // 復帰後は同じネットワークでも新しく接続したものとして扱う（遅延モードの猶予もやり直す）。
+        fingerprint = ""
+        lockDown("スリープするので遮断します")
+    }
+
+    func didWake() {
+        let until = Date().addingTimeInterval(Daemon.wakeSettleSeconds)
+        lockedUntil = until
+        log("スリープから復帰。\(Int(Daemon.wakeSettleSeconds)) 秒後にネットワークを確認します")
+        deferredRefresh?.cancel()
+        deferredRefresh = nil
+        scheduleRefresh(at: until)
+    }
+
+    private func lockDown(_ message: String) {
+        lockedDown = true
+        if config.mode != .disabled { log(message) }
+        reevaluate()
+    }
+
+    private func scheduleRefresh(at date: Date) {
+        guard deferredRefresh == nil, date != .distantFuture else { return }
+        let item = DispatchWorkItem { [weak self] in
+            self?.deferredRefresh = nil
+            self?.refreshSnapshot(reason: "復帰後の確認")
+        }
+        deferredRefresh = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, date.timeIntervalSinceNow), execute: item)
+    }
+
     // MARK: - 状態更新
 
     private func refreshSnapshot(reason: String?) {
-        let probed = SystemProbe.snapshot()
+        if let until = lockedUntil, Date() < until {
+            scheduleRefresh(at: until)
+            return
+        }
+        lockedUntil = nil
+        let identity = identityProvider()
+        let probed = SystemProbe.snapshot(fresh: lockedDown)
         let newFingerprint = probed.snapshot.fingerprint(systemSSID: probed.systemSSID)
         if newFingerprint != fingerprint {
             fingerprint = newFingerprint
@@ -70,6 +131,13 @@ final class Daemon {
         }
         systemSSID = probed.systemSSID
         snapshot = mergedSnapshot(probed.snapshot)
+        probedIdentity = identity
+        lockedDown = false
+        let stale = Policy.staleGrants(grants, snapshot: snapshot)
+        if !stale.isEmpty {
+            grants.removeAll { stale.contains($0) }
+            stale.forEach { log("別のネットワークに移ったので一時開放を終了: \(Describe.grant($0))") }
+        }
         reevaluate()
     }
 
@@ -92,7 +160,7 @@ final class Daemon {
         let decision = Policy.evaluate(
             config: config,
             snapshot: snapshot,
-            runtime: RuntimeState(joinedAt: joinedAt, pendingCancelled: pendingCancelled, grants: grants),
+            runtime: RuntimeState(joinedAt: joinedAt, pendingCancelled: pendingCancelled, grants: grants, lockedDown: lockedDown),
             now: now
         )
 
@@ -174,8 +242,10 @@ final class Daemon {
                 if case .ports(_, let ranges) = req.scope, ranges.isEmpty || !ranges.allSatisfy(\.isValid) {
                     return .failure(PFError(description: "ポートが不正です"))
                 }
+                guard !lockedDown else { return .failure(PFError(description: "ネットワークを確認中です。数秒後にやり直してください")) }
+                guard let network = snapshot.networkKey else { return .failure(PFError(description: "ネットワークにつながっていないので一時開放できません")) }
                 let now = Date()
-                let grant = TemporaryGrant(scope: req.scope, createdAt: now, expiresAt: now.addingTimeInterval(req.seconds))
+                let grant = TemporaryGrant(scope: req.scope, createdAt: now, expiresAt: now.addingTimeInterval(req.seconds), network: network)
                 grants.append(grant)
                 log("一時開放（ユーザー番号 \(uid)）: \(Describe.grant(grant, now: now))")
                 return .success(())

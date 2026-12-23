@@ -23,6 +23,7 @@ let package = Package(
             linkerSettings: [
                 .linkedFramework("SystemConfiguration"),
                 .linkedFramework("CoreWLAN"),
+                .linkedFramework("IOKit"),
             ]
         ),
         .executableTarget(name: "hac", dependencies: ["HACCore"], swiftSettings: [.swiftLanguageMode(.v5)]),

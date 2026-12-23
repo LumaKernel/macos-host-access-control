@@ -50,6 +50,7 @@ public enum Describe {
         case .alwaysBlockMode: return "常に遮断モード"
         case .userCancelled(let name): return "\(name) の開放をキャンセル済み"
         case .noNetwork: return "ネットワーク未接続"
+        case .verifying: return "ネットワークを確認中"
         }
     }
 

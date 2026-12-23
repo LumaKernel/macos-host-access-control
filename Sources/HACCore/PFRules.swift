@@ -12,11 +12,24 @@ public struct AllowRule: Codable, Sendable, Hashable {
     }
 }
 
+/// 信頼ネットワークで通す着信。source（サブネット）から destination（自分のアドレス）宛てで、interface に届いたものだけ。
+public struct OpenNetwork: Codable, Sendable, Hashable {
+    public var interface: String
+    public var source: String
+    public var destination: String
+
+    public init(interface: String, source: String, destination: String) {
+        self.interface = interface
+        self.source = source
+        self.destination = destination
+    }
+}
+
 /// pf ルールの元になる値。Policy が作り、PFRules.render が文字列にする。
 /// 値はすべて検証済み（インターフェース名・CIDR・ポート）である前提。
 public struct RuleSpec: Codable, Sendable, Equatable {
     public var exemptInterfaces: [String]
-    public var openInterfaces: [String]
+    public var openNetworks: [OpenNetwork]
     public var openAll: Bool
     public var allow: [AllowRule]
     public var blockUDP: Bool
@@ -40,7 +53,9 @@ public enum PFRules {
             return (header + ["pass in quick all"]).joined(separator: "\n") + "\n"
         }
 
-        let open = spec.openInterfaces.map { "pass in quick on \($0) all" }
+        let open = spec.openNetworks.map { n in
+            "pass in quick on \(n.interface) \(n.destination.contains(":") ? "inet6" : "inet") from \(n.source) to \(n.destination)"
+        }
         let udpState = spec.blockUDP ? ["pass out quick proto udp all keep state"] : []
         let dhcp = spec.blockUDP
             ? [

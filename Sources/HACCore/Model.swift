@@ -208,17 +208,21 @@ public enum GrantScope: Codable, Sendable, Hashable {
 }
 
 /// 一時開放。デーモン再起動で消える（再起動時は閉じた状態から始める）。
+/// 開けたときのネットワークに結びつき、別のネットワークでは効かない（Policy.staleGrants で失効させる）。
 public struct TemporaryGrant: Codable, Sendable, Identifiable, Hashable {
     public var id: UUID
     public var scope: GrantScope
     public var createdAt: Date
     public var expiresAt: Date
+    /// 開けたときのネットワーク。nil（古いデーモンが作ったもの）はどのネットワークでも効かない。
+    public var network: NetworkKey?
 
-    public init(id: UUID = UUID(), scope: GrantScope, createdAt: Date, expiresAt: Date) {
+    public init(id: UUID = UUID(), scope: GrantScope, createdAt: Date, expiresAt: Date, network: NetworkKey?) {
         self.id = id
         self.scope = scope
         self.createdAt = createdAt
         self.expiresAt = expiresAt
+        self.network = network
     }
 }
 
@@ -239,6 +243,8 @@ public struct NetworkSnapshot: Codable, Sendable, Equatable {
     public var ssidSource: SSIDSource
     /// UP 状態のインターフェース名。
     public var interfaces: [String]
+    /// 主インターフェースのアドレス。
+    public var addresses: [InterfaceAddress]
 
     public init(
         primaryInterface: String?,
@@ -247,7 +253,8 @@ public struct NetworkSnapshot: Codable, Sendable, Equatable {
         gatewayMAC: String?,
         ssid: String?,
         ssidSource: SSIDSource,
-        interfaces: [String]
+        interfaces: [String],
+        addresses: [InterfaceAddress]
     ) {
         self.primaryInterface = primaryInterface
         self.isWiFi = isWiFi
@@ -256,11 +263,35 @@ public struct NetworkSnapshot: Codable, Sendable, Equatable {
         self.ssid = ssid
         self.ssidSource = ssidSource
         self.interfaces = interfaces
+        self.addresses = addresses
+    }
+
+    // アプリとデーモンの版が違っても読めるよう、後から足した項目は欠けていたら既定値にする。
+    // 新しいプロパティを足したら CodingKeys と init(from:) の両方に追加すること。
+    private enum CodingKeys: String, CodingKey {
+        case primaryInterface, isWiFi, gatewayIP, gatewayMAC, ssid, ssidSource, interfaces, addresses
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        primaryInterface = try c.decodeIfPresent(String.self, forKey: .primaryInterface)
+        isWiFi = try c.decode(Bool.self, forKey: .isWiFi)
+        gatewayIP = try c.decodeIfPresent(String.self, forKey: .gatewayIP)
+        gatewayMAC = try c.decodeIfPresent(String.self, forKey: .gatewayMAC)
+        ssid = try c.decodeIfPresent(String.self, forKey: .ssid)
+        ssidSource = try c.decode(SSIDSource.self, forKey: .ssidSource)
+        interfaces = try c.decode([String].self, forKey: .interfaces)
+        addresses = try c.decodeIfPresent([InterfaceAddress].self, forKey: .addresses) ?? []
     }
 
     public static let empty = NetworkSnapshot(
-        primaryInterface: nil, isWiFi: false, gatewayIP: nil, gatewayMAC: nil, ssid: nil, ssidSource: .unknown, interfaces: []
+        primaryInterface: nil, isWiFi: false, gatewayIP: nil, gatewayMAC: nil, ssid: nil, ssidSource: .unknown, interfaces: [], addresses: []
     )
+
+    /// 一時開放を結びつけるネットワーク。つながっていなければ nil。
+    public var networkKey: NetworkKey? {
+        primaryInterface.map { NetworkKey(interface: $0, gatewayIP: gatewayIP, gatewayMAC: gatewayMAC) }
+    }
 
     /// 「別のネットワークに移った」とみなす指標。アプリ報告の SSID は含めない（報告で世代が変わり続けるのを防ぐ）。
     public func fingerprint(systemSSID: String?) -> String {

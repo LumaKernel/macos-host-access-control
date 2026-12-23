@@ -13,6 +13,8 @@ public enum BlockReason: Codable, Sendable, Equatable {
     /// 遅延モードの開放をユーザーがキャンセルした（ネットワークが変わるまで遮断）。
     case userCancelled(name: String)
     case noNetwork
+    /// ネットワークが変わったかもしれない（スリープ・リンク断・アクセスポイントの変化）ので、調べ直すまで遮断している。
+    case verifying
 }
 
 public enum Posture: Codable, Sendable, Equatable {
@@ -36,11 +38,14 @@ public struct RuntimeState: Sendable, Equatable {
     /// 現在のネットワークで遅延開放がキャンセルされたか。
     public var pendingCancelled: Bool
     public var grants: [TemporaryGrant]
+    /// ネットワークを調べ直すまで、信頼済みでも一時開放があっても遮断する。
+    public var lockedDown: Bool
 
-    public init(joinedAt: Date, pendingCancelled: Bool, grants: [TemporaryGrant]) {
+    public init(joinedAt: Date, pendingCancelled: Bool, grants: [TemporaryGrant], lockedDown: Bool) {
         self.joinedAt = joinedAt
         self.pendingCancelled = pendingCancelled
         self.grants = grants
+        self.lockedDown = lockedDown
     }
 }
 
@@ -102,8 +107,18 @@ public enum Policy {
         }
     }
 
+    /// 今のネットワークとは別のネットワークで開けた一時開放（失効させるもの）。
+    /// つながっていない・調べている途中（snapshot.networkKey が nil）なら、まだ別とは言えないので残す。
+    public static func staleGrants(_ grants: [TemporaryGrant], snapshot: NetworkSnapshot) -> [TemporaryGrant] {
+        guard let key = snapshot.networkKey else { return [] }
+        return grants.filter { $0.network != key }
+    }
+
     public static func evaluate(config: Config, snapshot: NetworkSnapshot, runtime: RuntimeState, now: Date) -> Decision {
-        let activeGrants = runtime.grants.filter { $0.expiresAt > now }
+        // 一時開放が効くのは、開けたときと同じネットワークにいて、調べ直しの途中でないときだけ。
+        let activeGrants = runtime.lockedDown
+            ? []
+            : runtime.grants.filter { $0.expiresAt > now && $0.network != nil && $0.network == snapshot.networkKey }
         let fullGrantUntil = activeGrants
             .filter { $0.scope == .all }
             .map(\.expiresAt)
@@ -120,6 +135,7 @@ public enum Policy {
                 return .blocked(.alwaysBlockMode)
             case .trustedNetworks:
                 guard hasNetwork else { return .blocked(.noNetwork) }
+                guard !runtime.lockedDown else { return .blocked(.verifying) }
                 switch match {
                 case .matched(let net, _): return .open(.trusted(name: net.name))
                 case .ssidUnverified(let net): return .blocked(.ssidUnverified(name: net.name))
@@ -127,6 +143,7 @@ public enum Policy {
                 }
             case .delayedTrust:
                 guard hasNetwork else { return .blocked(.noNetwork) }
+                guard !runtime.lockedDown else { return .blocked(.verifying) }
                 switch match {
                 case .matched(let net, _):
                     if runtime.pendingCancelled { return .blocked(.userCancelled(name: net.name)) }
@@ -169,12 +186,10 @@ public enum Policy {
             .filter(Validation.isInterfaceName)
             .sorted()
 
-        let (openAll, openInterfaces): (Bool, [String]) = {
+        let (openAll, openNetworks): (Bool, [OpenNetwork]) = {
             switch posture {
             case .open(.temporary): return (true, [])
-            case .open(.trusted):
-                // 信頼ネットワークで開けるのは、そのネットワークにつながっている主インターフェースだけ。
-                return (false, [snapshot.primaryInterface].compactMap { $0 }.filter(Validation.isInterfaceName))
+            case .open(.trusted): return (false, trustedOpenings(snapshot))
             case .disabled, .blocked, .pendingOpen: return (false, [])
             }
         }()
@@ -189,12 +204,23 @@ public enum Policy {
 
         return RuleSpec(
             exemptInterfaces: exempt,
-            openInterfaces: openInterfaces,
+            openNetworks: openNetworks,
             openAll: openAll,
             allow: (configured + granted).filter { $0.ports.isValid && ($0.source.map(Validation.isCIDR) ?? true) },
             blockUDP: config.blockUDP,
             allowMDNS: config.allowMDNS,
             blockPing: config.blockPing
         )
+    }
+
+    /// 信頼ネットワークで開けるのは、主インターフェースに届く「自分のサブネットから自分のアドレス宛て」だけ。
+    /// 別のネットワークに移るとアドレスが変わるので、デーモンが気づく前でもこのルールは当たらなくなる。
+    /// リンクローカル（fe80::/10・169.254/16）はどのネットワークでも同じになりうるので開けない。
+    static func trustedOpenings(_ snapshot: NetworkSnapshot) -> [OpenNetwork] {
+        guard let interface = snapshot.primaryInterface, Validation.isInterfaceName(interface) else { return [] }
+        return snapshot.addresses
+            .filter { !$0.isLinkLocal && Validation.isCIDR($0.address) }
+            .compactMap { address in address.subnet.map { OpenNetwork(interface: interface, source: $0, destination: address.address) } }
+            .reduce(into: [OpenNetwork]()) { acc, item in if !acc.contains(item) { acc.append(item) } }
     }
 }

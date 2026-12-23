@@ -24,7 +24,9 @@ guard dryRun || getuid() == 0 else {
 
 let backend: PFBackend = dryRun ? DryRunBackend() : PfctlBackend()
 let daemon = Daemon(backend: backend, store: ConfigStore(directory: URL(fileURLWithPath: stateDir)), dryRun: dryRun)
-let watcher = NetworkWatcher { daemon.networkChanged() }
+let watcher = NetworkWatcher(onSignal: { daemon.linkSignal($0) }, onChange: { daemon.networkChanged() })
+let power = PowerWatcher(willSleep: { daemon.prepareForSleep() }, didWake: { daemon.didWake() })
+daemon.identityProvider = { watcher.identity() }
 let server = SocketServer(path: socketPath) { request, uid in daemon.handle(request, uid: uid) }
 
 signal(SIGPIPE, SIG_IGN)
@@ -35,5 +37,6 @@ do {
     exit(1)
 }
 watcher.start()
+power.start()
 daemon.start()
 RunLoop.main.run()

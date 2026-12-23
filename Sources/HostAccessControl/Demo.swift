@@ -21,7 +21,8 @@ enum Demo {
         gatewayMAC: "00:11:22:33:44:99",
         ssid: "Cafe_Free_WiFi",
         ssidSource: .app,
-        interfaces: ["lo0", "en0", "utun4"]
+        interfaces: ["lo0", "en0", "utun4"],
+        addresses: [InterfaceAddress(address: "192.168.1.23", prefixLength: 24)]
     )
 
     static let config = Config(
@@ -52,9 +53,9 @@ enum Demo {
     static func status(now: Date, config: Config = Demo.config) -> Status {
         let joinedAt = now.addingTimeInterval(-25 * 60)
         let grants = [
-            TemporaryGrant(scope: .ports(.tcp, [PortRange(5173)]), createdAt: now.addingTimeInterval(-60), expiresAt: now.addingTimeInterval(9 * 60)),
+            TemporaryGrant(scope: .ports(.tcp, [PortRange(5173)]), createdAt: now.addingTimeInterval(-60), expiresAt: now.addingTimeInterval(9 * 60), network: snapshot.networkKey),
         ]
-        let decision = Policy.evaluate(config: config, snapshot: snapshot, runtime: RuntimeState(joinedAt: joinedAt, pendingCancelled: false, grants: grants), now: now)
+        let decision = Policy.evaluate(config: config, snapshot: snapshot, runtime: RuntimeState(joinedAt: joinedAt, pendingCancelled: false, grants: grants, lockedDown: false), now: now)
         return Status(
             version: HACVersion.semver,
             dryRun: false,
