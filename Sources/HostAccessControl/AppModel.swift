@@ -36,9 +36,14 @@ final class AppModel: ObservableObject {
 
     // MARK: - 表示用
 
+    /// 動いているデーモンとアプリのバージョンの食い違い。接続していなければ nil。
+    var helperVersion: HelperVersionCheck? {
+        status.map { HelperVersionCheck.compare(helperVersion: $0.version) }
+    }
+
     var iconName: String {
         guard connectionError == nil, let status else { return "exclamationmark.shield" }
-        if status.pf.lastError != nil { return "exclamationmark.shield" }
+        if status.pf.lastError != nil || helperVersion != .same { return "exclamationmark.shield" }
         switch status.posture {
         case .disabled: return "shield.slash"
         case .open(.trusted): return "house"

@@ -15,6 +15,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var lastPostureKey: String?
     private var notifiedPendingGeneration: Int?
     private var knownExposed: Set<String> = []
+    /// 食い違いを通知したデーモンのバージョン。同じ食い違いで何度も通知しない。
+    private var notifiedHelperVersion: String?
     private var primed = false
 
     nonisolated private static let pendingCategory = "PENDING_OPEN"
@@ -35,6 +37,10 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     func observe(_ s: Status) {
         defer { primed = true }
+        if let message = HelperVersionCheck.compare(helperVersion: s.version).message(), notifiedHelperVersion != s.version {
+            notifiedHelperVersion = s.version
+            post(title: "ヘルパーのバージョンが違います", body: message, category: nil)
+        }
         let key = postureKey(s.posture)
         let changed = key != lastPostureKey
         lastPostureKey = key

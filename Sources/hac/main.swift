@@ -43,6 +43,9 @@ func send(_ request: Request) -> Status {
 }
 
 func printStatus(_ s: Status) {
+    if let message = HelperVersionCheck.compare(helperVersion: s.version).message(self: "hac") {
+        printError("警告: \(message)")
+    }
     let now = Date()
     let net = s.snapshot
     print("状態:     \(Describe.posture(s.posture, now: now))\(s.dryRun ? "  [動作確認モード]" : "")")

@@ -54,6 +54,7 @@ struct MenuView: View {
                 Text(error).font(.caption).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true)
             }
             if s.dryRun { Text("動作確認モード（実際には遮断していません）").font(.caption).foregroundStyle(.secondary) }
+            HelperVersionNotice()
         }
     }
 
@@ -129,6 +130,28 @@ struct MenuView: View {
                 Button("ヘルパーをインストール…") { helper.install() }.disabled(helper.running)
             }
             if let message = helper.lastMessage { Text(message).font(.caption) }
+        }
+    }
+}
+
+/// デーモンとアプリのバージョンが違うときの警告。デーモンが古ければ、その場で入れ直せる。
+struct HelperVersionNotice: View {
+    @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var helper: HelperInstaller
+
+    var body: some View {
+        if let check = model.helperVersion, let message = check.message() {
+            VStack(alignment: .leading, spacing: 4) {
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                switch check {
+                case .helperOlder, .unknown:
+                    Button("ヘルパーを更新…") { helper.install() }.disabled(helper.running)
+                case .helperNewer, .same:
+                    EmptyView()
+                }
+                if let result = helper.lastMessage { Text(result).font(.caption) }
+            }
         }
     }
 }

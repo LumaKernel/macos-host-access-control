@@ -347,6 +347,9 @@ private struct SetupTab: View {
                 }
                 .disabled(helper.running)
                 if let message = helper.lastMessage { Text(message).font(.caption) }
+                if let message = model.helperVersion?.message() {
+                    Label(message, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+                }
                 Text("hacd は管理者権限で動き、macOS 標準の通信遮断機能（Packet Filter）にこのアプリ専用のルールだけを追加します。アプリを終了しても保護は続きます。").font(.caption).foregroundStyle(.secondary)
             }
             Section("位置情報（SSID の取得に必要）") {
