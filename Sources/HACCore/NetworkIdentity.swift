@@ -86,7 +86,7 @@ public enum CIDR {
 
     /// ネットマスクのバイト列から、先頭から連続する 1 のビット数を数える。
     public static func prefixLength(mask: [UInt8]) -> Int {
-        let bits = mask.flatMap { byte in (0..<8).map { byte & (0x80 >> $0) != 0 } }
+        let bits: [Bool] = mask.flatMap { (byte: UInt8) -> [Bool] in (0..<8).map { (shift: Int) -> Bool in byte & (UInt8(0x80) >> shift) != 0 } }
         return bits.firstIndex(of: false) ?? bits.count
     }
 }
